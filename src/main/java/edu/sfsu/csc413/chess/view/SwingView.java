@@ -75,7 +75,7 @@ public class SwingView implements BoardView {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
-                controller.handle(new PlayerAction.Quit());
+                confirmQuit();
             }
         });
 
@@ -295,9 +295,7 @@ public class SwingView implements BoardView {
                 controller.handle(
                         new PlayerAction.ShowMoves()));
 
-        quit.addActionListener(event ->
-                controller.handle(
-                        new PlayerAction.Quit()));
+        quit.addActionListener(event -> confirmQuit());
 
         buttons.add(undo);
         buttons.add(moves);
@@ -307,6 +305,19 @@ public class SwingView implements BoardView {
         controls.add(buttons, BorderLayout.SOUTH);
 
         return controls;
+    }
+
+    private void confirmQuit() {
+        int choice = JOptionPane.showConfirmDialog(
+                frame,
+                "Are you sure you want to quit the game?",
+                "Confirm Quit",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+
+        if (choice == JOptionPane.YES_OPTION) {
+            controller.handle(new PlayerAction.Quit());
+        }
     }
 
     private void handleClick(Position position) {
