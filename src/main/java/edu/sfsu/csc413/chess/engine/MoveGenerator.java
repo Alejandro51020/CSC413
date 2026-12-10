@@ -23,7 +23,6 @@ public final class MoveGenerator {
 
     /**
      * Returns every legal move for the given color.
-     * A move cannot leave its own king in check.
      */
     public static List<Move> legalMoves(
             Board board,
@@ -52,7 +51,8 @@ public final class MoveGenerator {
     }
 
     /**
-     * Generates ordinary moves and castling candidates.
+     * Generates ordinary moves, castling,
+     * and en passant candidates.
      */
     static List<Move> pseudoLegalMoves(
             Board board,
@@ -68,7 +68,13 @@ public final class MoveGenerator {
                     piece.pseudoLegalMoves(board, position));
 
             if (piece.type() == PieceType.KING) {
+
                 addCastlingMoves(
+                        board, color, position, piece, moves);
+
+            } else if (piece.type() == PieceType.PAWN) {
+
+                addEnPassantMoves(
                         board, color, position, piece, moves);
             }
         }
@@ -77,8 +83,8 @@ public final class MoveGenerator {
     }
 
     /**
-     * Adds castling moves when the appropriate rights,
-     * empty squares and king safety conditions are met.
+     * Adds castling moves when the rights, path,
+     * rook placement and king safety permit them.
      */
     private static void addCastlingMoves(
             Board board,
@@ -148,8 +154,6 @@ public final class MoveGenerator {
                 continue;
             }
 
-            // Temporarily move the king to verify that
-            // the square it crosses is not attacked.
             Move crossing = Move.quiet(
                     kingHome, crossed, king);
 
@@ -167,11 +171,66 @@ public final class MoveGenerator {
                 continue;
             }
 
-            // The regular legal-move filter checks the
-            // final king position after moving both pieces.
+            // The legal-move filter checks the final
+            // position after both pieces have moved.
             moves.add(
-                    Move.castle(kingHome, destination, king));
+                    Move.castle(
+                            kingHome, destination, king));
         }
+    }
+
+    /**
+     * Adds an en passant capture when the opponent's
+     * previous double pawn advance permits it.
+     */
+    private static void addEnPassantMoves(
+            Board board,
+            Color color,
+            Position from,
+            Piece pawn,
+            List<Move> moves) {
+
+        Position target = board.enPassantTarget();
+
+        if (target == null || !board.isEmpty(target)) {
+            return;
+        }
+
+        int direction = color.pawnDirection();
+
+        // The capturing pawn must be on its fifth rank.
+        int requiredRank = color.pawnStartRank()
+                + 3 * direction;
+
+        if (from.rank() != requiredRank) {
+            return;
+        }
+
+        // The target must be one square diagonally ahead.
+        if (target.rank() != from.rank() + direction
+                || Math.abs(target.file() - from.file()) != 1) {
+            return;
+        }
+
+        // The captured pawn is beside the moving pawn,
+        // rather than on the destination square.
+        Position capturedPosition = new Position(
+                target.file(), from.rank());
+
+        Piece captured = board.pieceAt(capturedPosition);
+
+        if (captured == null
+                || captured.type() != PieceType.PAWN
+                || captured.color() != color.opposite()) {
+            return;
+        }
+
+        moves.add(
+                Move.enPassant(
+                        from,
+                        target,
+                        pawn,
+                        captured));
     }
 
     /**
