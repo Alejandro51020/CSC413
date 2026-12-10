@@ -1,16 +1,20 @@
+
 package edu.sfsu.csc413.chess.engine;
 
 import edu.sfsu.csc413.chess.model.Board;
+import edu.sfsu.csc413.chess.model.CastlingRight;
 import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.model.Move;
 import edu.sfsu.csc413.chess.model.Piece;
+import edu.sfsu.csc413.chess.model.PieceType;
 import edu.sfsu.csc413.chess.model.Position;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Generates moves and determines the status of a chess position.
+ * Generates moves and determines the status
+ * of a chess position.
  */
 public final class MoveGenerator {
 
@@ -18,20 +22,26 @@ public final class MoveGenerator {
     }
 
     /**
-     * Every move {@code color} may legally play in the given position.
-     *
-     * <p>A move is legal only if it does not leave that side's own king
-     * in check.
+     * Returns every legal move for the given color.
+     * A move cannot leave its own king in check.
      */
-    public static List<Move> legalMoves(Board board, Color color) {
+    public static List<Move> legalMoves(
+            Board board,
+            Color color) {
+
         List<Move> legalMoves = new ArrayList<>();
 
         for (Move move : pseudoLegalMoves(board, color)) {
+
             board.apply(move);
 
-            boolean kingIsSafe = !isInCheck(board, color);
+            boolean kingIsSafe;
 
-            board.undo(move);
+            try {
+                kingIsSafe = !isInCheck(board, color);
+            } finally {
+                board.undo(move);
+            }
 
             if (kingIsSafe) {
                 legalMoves.add(move);
@@ -42,22 +52,131 @@ public final class MoveGenerator {
     }
 
     /**
-     * Every geometrically possible move for {@code color}, king safety aside.
+     * Generates ordinary moves and castling candidates.
      */
-    static List<Move> pseudoLegalMoves(Board board, Color color) {
+    static List<Move> pseudoLegalMoves(
+            Board board,
+            Color color) {
+
         List<Move> moves = new ArrayList<>();
 
         for (Position position : board.positionsOf(color)) {
+
             Piece piece = board.pieceAt(position);
-            moves.addAll(piece.pseudoLegalMoves(board, position));
+
+            moves.addAll(
+                    piece.pseudoLegalMoves(board, position));
+
+            if (piece.type() == PieceType.KING) {
+                addCastlingMoves(
+                        board, color, position, piece, moves);
+            }
         }
 
         return moves;
     }
 
     /**
-     * Returns whether {@code target} is attacked by any piece of
-     * {@code attacker}.
+     * Adds castling moves when the appropriate rights,
+     * empty squares and king safety conditions are met.
+     */
+    private static void addCastlingMoves(
+            Board board,
+            Color color,
+            Position kingPosition,
+            Piece king,
+            List<Move> moves) {
+
+        Position kingHome = Position.parse(
+                color == Color.WHITE ? "e1" : "e8");
+
+        if (!kingPosition.equals(kingHome)) {
+            return;
+        }
+
+        if (isInCheck(board, color)) {
+            return;
+        }
+
+        for (CastlingRight right : CastlingRight.values()) {
+
+            if (right.color() != color
+                    || !board.hasCastlingRight(right)) {
+                continue;
+            }
+
+            Position rookHome = right.rookHome();
+
+            Piece rook = board.pieceAt(rookHome);
+
+            if (rook == null
+                    || rook.type() != PieceType.ROOK
+                    || rook.color() != color) {
+                continue;
+            }
+
+            int direction = Integer.compare(
+                    rookHome.file(),
+                    kingHome.file());
+
+            boolean pathClear = true;
+
+            for (int file = kingHome.file() + direction;
+                 file != rookHome.file();
+                 file += direction) {
+
+                Position between = new Position(
+                        file, kingHome.rank());
+
+                if (!board.isEmpty(between)) {
+                    pathClear = false;
+                    break;
+                }
+            }
+
+            if (!pathClear) {
+                continue;
+            }
+
+            Position crossed = kingHome.offsetOrNull(
+                    direction, 0);
+
+            Position destination = kingHome.offsetOrNull(
+                    2 * direction, 0);
+
+            if (crossed == null || destination == null) {
+                continue;
+            }
+
+            // Temporarily move the king to verify that
+            // the square it crosses is not attacked.
+            Move crossing = Move.quiet(
+                    kingHome, crossed, king);
+
+            board.apply(crossing);
+
+            boolean crossingSafe;
+
+            try {
+                crossingSafe = !isInCheck(board, color);
+            } finally {
+                board.undo(crossing);
+            }
+
+            if (!crossingSafe) {
+                continue;
+            }
+
+            // The regular legal-move filter checks the
+            // final king position after moving both pieces.
+            moves.add(
+                    Move.castle(kingHome, destination, king));
+        }
+    }
+
+    /**
+     * Returns whether a square is attacked by the
+     * specified color.
      */
     public static boolean isAttacked(
             Board board,
@@ -65,6 +184,7 @@ public final class MoveGenerator {
             Color attacker) {
 
         for (Position position : board.positionsOf(attacker)) {
+
             Piece piece = board.pieceAt(position);
 
             if (piece.attacks(board, position, target)) {
@@ -76,9 +196,12 @@ public final class MoveGenerator {
     }
 
     /**
-     * Returns whether {@code color}'s king is currently in check.
+     * Returns whether the given color is in check.
      */
-    public static boolean isInCheck(Board board, Color color) {
+    public static boolean isInCheck(
+            Board board,
+            Color color) {
+
         Position kingPosition = board.kingPosition(color);
 
         if (kingPosition == null) {
@@ -92,11 +215,16 @@ public final class MoveGenerator {
     }
 
     /**
-     * Returns the current status for the side whose turn it is.
+     * Determines the current game status.
      */
-    public static GameStatus status(Board board, Color sideToMove) {
+    public static GameStatus status(
+            Board board,
+            Color sideToMove) {
+
         boolean inCheck = isInCheck(board, sideToMove);
-        boolean hasLegalMove = !legalMoves(board, sideToMove).isEmpty();
+
+        boolean hasLegalMove =
+                !legalMoves(board, sideToMove).isEmpty();
 
         if (inCheck && !hasLegalMove) {
             return GameStatus.CHECKMATE;
