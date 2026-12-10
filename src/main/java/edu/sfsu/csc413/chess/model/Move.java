@@ -1,37 +1,51 @@
 package edu.sfsu.csc413.chess.model;
 
 /**
- * A single move: which piece went where, and what happened as a result.
- *
- * @param from        the square the piece left
- * @param to          the square the piece arrived on
- * @param moved       the piece that moved
- * @param captured    the piece removed by this move, or null for a quiet move
- * @param promotesTo  the type a pawn became, or null if this is not a promotion
+ * A chess move, including captures, promotions,
+ * castling and en passant.
  */
 public record Move(
         Position from,
         Position to,
         Piece moved,
         Piece captured,
-        PieceType promotesTo) {
+        PieceType promotesTo,
+        MoveType type) {
 
-    /** A move to an empty square. */
-    public static Move quiet(Position from, Position to, Piece moved) {
-        return new Move(from, to, moved, null, null);
+    /**
+     * Preserves compatibility with existing moves
+     * and tests from earlier milestones.
+     */
+    public Move(
+            Position from,
+            Position to,
+            Piece moved,
+            Piece captured,
+            PieceType promotesTo) {
+
+        this(from, to, moved, captured,
+                promotesTo, MoveType.NORMAL);
     }
 
-    /** A move that removes an enemy piece from the destination square. */
+    public static Move quiet(
+            Position from,
+            Position to,
+            Piece moved) {
+
+        return new Move(from, to, moved,
+                null, null);
+    }
+
     public static Move capture(
             Position from,
             Position to,
             Piece moved,
             Piece captured) {
 
-        return new Move(from, to, moved, captured, null);
+        return new Move(from, to, moved,
+                captured, null);
     }
 
-    /** A pawn reaching the far rank and becoming promotesTo. */
     public static Move promotion(
             Position from,
             Position to,
@@ -39,7 +53,37 @@ public record Move(
             Piece captured,
             PieceType promotesTo) {
 
-        return new Move(from, to, moved, captured, promotesTo);
+        return new Move(from, to, moved,
+                captured, promotesTo);
+    }
+
+    public static Move castle(
+            Position from,
+            Position to,
+            Piece king) {
+
+        return new Move(
+                from,
+                to,
+                king,
+                null,
+                null,
+                MoveType.CASTLING);
+    }
+
+    public static Move enPassant(
+            Position from,
+            Position to,
+            Piece pawn,
+            Piece captured) {
+
+        return new Move(
+                from,
+                to,
+                pawn,
+                captured,
+                null,
+                MoveType.EN_PASSANT);
     }
 
     public boolean isCapture() {
@@ -50,12 +94,57 @@ public record Move(
         return promotesTo != null;
     }
 
+    public boolean isCastling() {
+        return type == MoveType.CASTLING;
+    }
+
+    public boolean isEnPassant() {
+        return type == MoveType.EN_PASSANT;
+    }
+
+    public Position capturedPosition() {
+        if (isEnPassant()) {
+            return new Position(to.file(), from.rank());
+        }
+
+        return to;
+    }
+
+    public Position rookFrom() {
+        if (!isCastling()) {
+            throw new IllegalStateException(
+                    "Not a castling move");
+        }
+
+        int file = to.file() > from.file()
+                ? Position.BOARD_SIZE - 1
+                : 0;
+
+        return new Position(file, from.rank());
+    }
+
+    public Position rookTo() {
+        if (!isCastling()) {
+            throw new IllegalStateException(
+                    "Not a castling move");
+        }
+
+        int direction = Integer.compare(
+                to.file(), from.file());
+
+        return new Position(
+                from.file() + direction,
+                from.rank());
+    }
+
     @Override
     public String toString() {
-        String result = from.toString() + to.toString();
+        String result = from.toString()
+                + to.toString();
 
         if (isPromotion()) {
-            result += Character.toLowerCase(promotesTo.symbol());
+            result += Character.toLowerCase(
+                    promotesTo.symbol());
         }
 
         return result;
