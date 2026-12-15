@@ -1,6 +1,10 @@
 package edu.sfsu.csc413.chess;
 
 import edu.sfsu.csc413.chess.engine.Game;
+import edu.sfsu.csc413.chess.engine.ComputerStrategy;
+import edu.sfsu.csc413.chess.engine.RandomStrategy;
+import edu.sfsu.csc413.chess.engine.GreedyStrategy;
+import javax.swing.JOptionPane;
 import edu.sfsu.csc413.chess.view.AnsiView;
 import edu.sfsu.csc413.chess.view.BoardView;
 import edu.sfsu.csc413.chess.view.ConsoleView;
@@ -26,10 +30,37 @@ public final class Main {
 
             SwingUtilities.invokeLater(() -> {
 
+                String mode = args.length > 1
+                        ? args[1].toLowerCase(Locale.ROOT)
+                        : "human";
+
+                if ("computer".equals(mode)) {
+                    String[] choices = {"Easy", "Medium"};
+                    int selection = JOptionPane.showOptionDialog(
+                            null, "Select computer difficulty",
+                            "CSC 413 Chess",
+                            JOptionPane.DEFAULT_OPTION,
+                            JOptionPane.QUESTION_MESSAGE,
+                            null, choices, choices[0]);
+
+                    if (selection == JOptionPane.CLOSED_OPTION) {
+                        return;
+                    }
+
+                    mode = selection == 0 ? "easy" : "medium";
+                }
+
+                ComputerStrategy strategy = switch (mode) {
+                    case "easy" -> new RandomStrategy();
+                    case "medium" -> new GreedyStrategy();
+                    default -> null;
+                };
+
                 GameController controller =
                         new GameController(
                                 new Game(),
-                                new SwingView());
+                                new SwingView(),
+                                strategy);
 
                 controller.start();
             });

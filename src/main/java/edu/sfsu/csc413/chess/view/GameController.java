@@ -1,6 +1,8 @@
 package edu.sfsu.csc413.chess.view;
 
 import edu.sfsu.csc413.chess.engine.Game;
+import edu.sfsu.csc413.chess.engine.ComputerStrategy;
+import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.engine.GameStatus;
 import edu.sfsu.csc413.chess.model.Move;
 import edu.sfsu.csc413.chess.model.PieceType;
@@ -26,10 +28,17 @@ public class GameController {
     private final Game game;
     private final BoardView view;
     private boolean stopped;
+    private final ComputerStrategy computer;
 
     public GameController(Game game, BoardView view) {
+        this(game, view, null);
+    }
+
+    public GameController(Game game, BoardView view,
+                          ComputerStrategy computer) {
         this.game = game;
         this.view = view;
+        this.computer = computer;
     }
 
     /** The game being played, so a view can read it in order to draw it. */
@@ -85,6 +94,11 @@ public class GameController {
     }
 
     private void play(PlayerAction.Move action) {
+        if (computer != null && game.sideToMove() != Color.WHITE) {
+            view.showMessage("The computer controls Black.");
+            return;
+        }
+
         String notation = action.notation();
 
         Optional<Move> move = game.findLegalMove(notation);
@@ -100,15 +114,36 @@ public class GameController {
 
         if (move.isPresent()) {
             game.play(move.get());
+            playComputerTurn();
         } else {
             view.showMessage(
                     "Not a legal move: '" + notation + "'.");
         }
     }
 
+    private void playComputerTurn() {
+        if (computer == null || game.isGameOver()
+                || game.sideToMove() != Color.BLACK) {
+            return;
+        }
+
+        computer.chooseMove(game).ifPresent(move -> {
+            game.play(move);
+            view.showMessage("Computer played: " + move);
+        });
+    }
+
     private void takeBack() {
+        boolean computerMoved = computer != null
+                && game.sideToMove() == Color.WHITE;
+
         if (game.undoLastMove().isEmpty()) {
             view.showMessage("Nothing to undo.");
+            return;
+        }
+
+        if (computerMoved) {
+            game.undoLastMove();
         }
     }
 
